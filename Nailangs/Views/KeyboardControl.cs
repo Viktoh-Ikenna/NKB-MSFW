@@ -526,13 +526,17 @@ public sealed class KeyboardControl : UserControl
             || composer.Compose(dead.State, composer.BaseGlyph(previous)) is not { } composed)
         {
             Diag.Log($"ApplyTone state={dead.State} last='{_lastGlyph ?? "-"}' -> NO COMPOSE, terminator='{composer.Terminator(dead.State)}'");
-            KeyInput.Type(composer.Terminator(dead.State));
+            // No letter to mark: emit the bare mark, with Alt Gr lifted so it isn't
+            // swallowed as an Alt accelerator.
+            KeyInput.TypeIsolated(composer.Terminator(dead.State), backspaceFirst: false);
             return;
         }
         Diag.Log($"ApplyTone state={dead.State} last='{previous}' -> composed='{composed}'");
 
-        KeyInput.SendKey(VK_BACK);    // ⌫ — take back the unmarked letter
-        KeyInput.Type(composed);
+        // Take back the unmarked letter and type the marked one in a single burst
+        // with Alt Gr lifted — otherwise the Backspace becomes Alt+Backspace and
+        // the composed letter arrives as WM_SYSCHAR and is dropped.
+        KeyInput.TypeIsolated(composed, backspaceFirst: true);
         _lastGlyph = composed;        // a second tone replaces this mark
 
         // Alt Gr was only needed to reach the tone: drop the layer the moment the
