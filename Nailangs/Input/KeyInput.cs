@@ -108,19 +108,14 @@ public static class KeyInput
 
     private const ushort VK_BACK = 0x08;
 
-    /// Emit `text` (optionally preceded by one Backspace) with every held modifier
-    /// lifted for the whole burst and restored after — all in ONE SendInput, so
-    /// nothing interleaves. This is what tone composition needs: Alt Gr is still
-    /// physically held when a tone fires, and a Unicode char injected while Alt is
-    /// down arrives as WM_SYSCHAR (a menu accelerator) and is dropped, while a VK
-    /// Backspace becomes Alt+Backspace (undo). Lifting the modifier first makes the
-    /// Backspace a real delete and the character real text.
-    public static void TypeIsolated(string text, bool backspaceFirst)
+    /// Delete `backspaces` characters, then type `text` — in one SendInput, with no
+    /// modifier handling. The caller must invoke this only when no modifier is held
+    /// (the tone path waits for Alt Gr to be released first), so the Backspaces are
+    /// real deletes and the characters real text — not Alt+Backspace / WM_SYSCHAR.
+    public static void ReplaceText(int backspaces, string text)
     {
-        var held = Modifiers.Where(m => (GetAsyncKeyState(m.vk) & 0x8000) != 0).ToList();
         var inputs = new List<INPUT>();
-        foreach (var (mvk, ext) in held) inputs.Add(MakeVk(mvk, ext, keyUp: true));   // lift
-        if (backspaceFirst)
+        for (int i = 0; i < backspaces; i++)
         {
             inputs.Add(MakeVk(VK_BACK, false, keyUp: false));
             inputs.Add(MakeVk(VK_BACK, false, keyUp: true));
@@ -130,10 +125,27 @@ public static class KeyInput
             inputs.Add(MakeChar(ch, keyUp: false));
             inputs.Add(MakeChar(ch, keyUp: true));
         }
-        for (int i = held.Count - 1; i >= 0; i--) inputs.Add(MakeVk(held[i].vk, held[i].ext, keyUp: false)); // restore
+        if (inputs.Count == 0) return;
         var arr = inputs.ToArray();
         uint sent = SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
-        Diag.Log($"TypeIsolated(\"{text}\", bs={backspaceFirst}) held={held.Count} events={arr.Length} sent={sent} err={Marshal.GetLastWin32Error()}");
+        Diag.Log($"ReplaceText(bs={backspaces},\"{text}\") events={arr.Length} sent={sent} err={Marshal.GetLastWin32Error()}");
+    }
+
+    /// A no-op Ctrl tap, sent while Alt Gr is held. The tone key is swallowed, so
+    /// without this Windows would see Alt pressed and released with no key between
+    /// and pop the menu bar (which then eats the next keys — e.g. opening Save As).
+    /// Ctrl+Alt is never a menu trigger, and a lone Ctrl tap does nothing in a text
+    /// field, so this quietly defuses the menu while the tone waits for release.
+    private const ushort VK_LCONTROL = 0xA2;
+    public static void SuppressAltMenu()
+    {
+        var arr = new[]
+        {
+            MakeVk(VK_LCONTROL, false, keyUp: false),
+            MakeVk(VK_LCONTROL, false, keyUp: true),
+        };
+        SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
+        Diag.Log("SuppressAltMenu: Ctrl nudge");
     }
 
     private static INPUT MakeChar(char ch, bool keyUp) => new()

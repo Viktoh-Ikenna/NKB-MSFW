@@ -43,6 +43,12 @@ public sealed class KeyboardControl : UserControl
     /// immediately instead of staying lit until the key is released.
     private bool _altGrConsumed;
 
+    /// A tone chosen while Alt Gr is physically held, applied the moment Alt Gr is
+    /// released. Deferring the backspace-and-retype until no modifier is held keeps
+    /// Windows from reading the composed letter as an Alt accelerator (WM_SYSCHAR,
+    /// which it drops) or the Backspace as Alt+Backspace. (remove, insert)
+    private (string remove, string insert)? _pendingTone;
+
     // Physical virtual-key -> the cap it types. Character keys only; modifier /
     // function keys (Backspace, Enter, arrows, …) are deliberately absent so they
     // pass straight through to the focused app.
@@ -436,7 +442,11 @@ public sealed class KeyboardControl : UserControl
                 _altGrHeld = down;
                 if (!down) _altGrConsumed = false;          // released: the next press counts again
                 RecomputeLayer();
-                Diag.Log($"RMENU down={down} -> altGrHeld={_altGrHeld} consumed={_altGrConsumed} layer={_layer}");
+                Diag.Log($"RMENU down={down} -> altGrHeld={_altGrHeld} consumed={_altGrConsumed} layer={_layer} pending={_pendingTone != null}");
+                // Apply a pending tone now that Alt Gr is up — after this hook
+                // returns, so the modifier is fully released and the inject is clean.
+                if (!down && _pendingTone != null)
+                    Dispatcher.BeginInvoke(new Action(FlushPendingTone));
                 return false;
             case VK_CAPITAL:
                 if (down && !repeat) { _capsHardware = !_capsHardware; RecomputeLayer(); }
@@ -522,28 +532,40 @@ public sealed class KeyboardControl : UserControl
     {
         var composer = DeadKeyComposer.Shared;
 
-        if (_lastGlyph is not { } previous
-            || composer.Compose(dead.State, composer.BaseGlyph(previous)) is not { } composed)
+        if (_lastGlyph is { } previous
+            && composer.Compose(dead.State, composer.BaseGlyph(previous)) is { } composed)
         {
-            Diag.Log($"ApplyTone state={dead.State} last='{_lastGlyph ?? "-"}' -> NO COMPOSE, terminator='{composer.Terminator(dead.State)}'");
-            // No letter to mark: emit the bare mark, with Alt Gr lifted so it isn't
-            // swallowed as an Alt accelerator.
-            KeyInput.TypeIsolated(composer.Terminator(dead.State), backspaceFirst: false);
-            return;
+            // Replace the unmarked letter with the marked one.
+            _pendingTone = (remove: previous, insert: composed);
+            _lastGlyph = composed;    // a second tone replaces this mark
         }
-        Diag.Log($"ApplyTone state={dead.State} last='{previous}' -> composed='{composed}'");
-
-        // Take back the unmarked letter and type the marked one in a single burst
-        // with Alt Gr lifted — otherwise the Backspace becomes Alt+Backspace and
-        // the composed letter arrives as WM_SYSCHAR and is dropped.
-        KeyInput.TypeIsolated(composed, backspaceFirst: true);
-        _lastGlyph = composed;        // a second tone replaces this mark
+        else
+        {
+            // Nothing to mark (or the mark isn't allowed here): emit the bare mark,
+            // exactly as the installed layout does for an unmatched dead key.
+            _pendingTone = (remove: "", insert: composer.Terminator(dead.State));
+        }
+        Diag.Log($"ApplyTone state={dead.State} last='{_lastGlyph ?? "-"}' pending=({_pendingTone?.remove}|{_pendingTone?.insert}) altGrHeld={_altGrHeld}");
 
         // Alt Gr was only needed to reach the tone: drop the layer the moment the
-        // mark lands, whether it was clicked (sticky) or is still physically held.
+        // mark is chosen, whether it was clicked (sticky) or is still physically held.
         _stickyAltGr = false;
         _altGrConsumed = true;
+        // Clicked / sticky Alt Gr has no physical modifier down, so apply now; a
+        // physically-held Alt Gr applies on release (see OnPhysicalKey VK_RMENU).
+        if (!_altGrHeld) FlushPendingTone();
+        else KeyInput.SuppressAltMenu();   // keep the held Alt from popping the menu
         RecomputeLayer();
+    }
+
+    /// Carry out the chosen tone: delete the plain letter and type the marked one.
+    /// Only runs when no modifier is held, so the edit is clean.
+    private void FlushPendingTone()
+    {
+        if (_pendingTone is not { } p) { return; }
+        _pendingTone = null;
+        if (p.remove.Length == 0 && p.insert.Length == 0) return;
+        KeyInput.ReplaceText(p.remove.Length, p.insert);
     }
 
     /// Would tapping this tone key actually mark the current letter? Drives the
