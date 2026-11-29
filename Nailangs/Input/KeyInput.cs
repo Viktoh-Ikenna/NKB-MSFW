@@ -10,8 +10,27 @@ public static class KeyInput
     [StructLayout(LayoutKind.Sequential)]
     private struct INPUT { public uint type; public InputUnion u; }
 
+    // The union MUST carry MOUSEINPUT too, even though we only send keystrokes:
+    // the native INPUT is sized for its largest member, so on x64 it is 40 bytes.
+    // Omitting MOUSEINPUT makes Marshal.SizeOf<INPUT>() 32, and SendInput rejects
+    // any call whose cbSize is wrong — silently typing nothing.
     [StructLayout(LayoutKind.Explicit)]
-    private struct InputUnion { [FieldOffset(0)] public KEYBDINPUT ki; }
+    private struct InputUnion
+    {
+        [FieldOffset(0)] public MOUSEINPUT mi;
+        [FieldOffset(0)] public KEYBDINPUT ki;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MOUSEINPUT
+    {
+        public int dx;
+        public int dy;
+        public uint mouseData;
+        public uint dwFlags;
+        public uint time;
+        public IntPtr dwExtraInfo;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct KEYBDINPUT
