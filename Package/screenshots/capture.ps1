@@ -244,7 +244,7 @@ Tap 0x0D
 Tap 0x39; Letters 'b'; Tap 0x38; Letters 'ch'; Tap 0x36; Tap 0x20   # ụbọchị
 Tap 0x38; Letters 'ma'                                 # ọma
 Tap 0x0D
-Tap 0x34; Letters 'asar'; Tap 0x20; Shifted 0x4E; Letters 'ajeriya' # ƙasar Najeriya
+Tap 0x34; Letters 'asar najeriya'                     # ƙasar najeriya (Shift+n is ';' on this layout)
 Start-Sleep -Milliseconds 400
 Shot '04-popout-typing'
 
@@ -275,6 +275,18 @@ if ($typed.Length -eq 0) {
     $script:TypingFailed = $true
 } else {
     Write-Host "::notice::TYPING OK - $hits/5 Nailangs special letters present."
+}
+
+# Tones must actually compose: Alt Gr + a tone key after a letter (ka + acute ->
+# ka, a + grave -> a). Check the precomposed accented vowels are present, so a
+# tone regression fails CI instead of slipping through.
+$tones = @([char]0x00E1, [char]0x00E0)   # a-acute, a-grave
+$thit = ($tones | Where-Object { $typed.Contains([string]$_) }).Count
+if ($typed.Length -gt 0 -and $thit -lt 2) {
+    Write-Host "::error::TONES FAILED - accented vowels missing ($thit/2); Alt Gr tone compose is broken."
+    $script:TypingFailed = $true
+} elseif ($thit -ge 2) {
+    Write-Host "::notice::TONES OK - accented vowels present."
 }
 
 # --- Minimize to the movable pill, then click it to restore ------------------
