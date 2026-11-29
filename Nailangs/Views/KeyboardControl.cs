@@ -442,7 +442,6 @@ public sealed class KeyboardControl : UserControl
                 _altGrHeld = down;
                 if (!down) _altGrConsumed = false;          // released: the next press counts again
                 RecomputeLayer();
-                Diag.Log($"RMENU down={down} -> altGrHeld={_altGrHeld} consumed={_altGrConsumed} layer={_layer} pending={_pendingTone != null}");
                 // Apply a pending tone now that Alt Gr is up — after this hook
                 // returns, so the modifier is fully released and the inject is clean.
                 if (!down && _pendingTone != null)
@@ -504,7 +503,6 @@ public sealed class KeyboardControl : UserControl
     /// focused app. Tone keys instead mark the letter already typed.
     private void HandleTap(KeyCap key)
     {
-        Diag.Log($"HandleTap base='{key.Base}' layer={_layer} dead={(key.Dead?.State ?? "-")} last='{_lastGlyph ?? "-"}'");
         // A tone/dead key (Alt Gr layer) marks what came BEFORE it: the letter is
         // chosen first, the tone second.
         if (_layer == Layer.AltGr && key.Dead is { } dk)
@@ -545,7 +543,6 @@ public sealed class KeyboardControl : UserControl
             // exactly as the installed layout does for an unmatched dead key.
             _pendingTone = (remove: "", insert: composer.Terminator(dead.State));
         }
-        Diag.Log($"ApplyTone state={dead.State} last='{_lastGlyph ?? "-"}' pending=({_pendingTone?.remove}|{_pendingTone?.insert}) altGrHeld={_altGrHeld}");
 
         // Alt Gr was only needed to reach the tone: drop the layer the moment the
         // mark is chosen, whether it was clicked (sticky) or is still physically held.

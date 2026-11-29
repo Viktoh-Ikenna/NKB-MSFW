@@ -66,8 +66,7 @@ public static class KeyInput
             inputs.Add(MakeChar(ch, keyUp: true));
         }
         var arr = inputs.ToArray();
-        uint sent = SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
-        Diag.Log($"Type(\"{text}\") size={Marshal.SizeOf<INPUT>()} events={arr.Length} sent={sent} err={Marshal.GetLastWin32Error()}");
+        SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
     }
 
     [DllImport("user32.dll")]
@@ -102,8 +101,7 @@ public static class KeyInput
         for (int i = held.Count - 1; i >= 0; i--) inputs.Add(MakeVk(held[i].vk, held[i].ext, keyUp: false));
 
         var arr = inputs.ToArray();
-        uint sent = SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
-        Diag.Log($"SendKey(vk=0x{vk:X2}) held={held.Count} events={arr.Length} sent={sent} err={Marshal.GetLastWin32Error()}");
+        SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
     }
 
     private const ushort VK_BACK = 0x08;
@@ -127,8 +125,7 @@ public static class KeyInput
         }
         if (inputs.Count == 0) return;
         var arr = inputs.ToArray();
-        uint sent = SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
-        Diag.Log($"ReplaceText(bs={backspaces},\"{text}\") events={arr.Length} sent={sent} err={Marshal.GetLastWin32Error()}");
+        SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
     }
 
     /// A no-op Ctrl tap, sent while Alt Gr is held. The tone key is swallowed, so
@@ -145,7 +142,6 @@ public static class KeyInput
             MakeVk(VK_LCONTROL, false, keyUp: true),
         };
         SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
-        Diag.Log("SuppressAltMenu: Ctrl nudge");
     }
 
     private static INPUT MakeChar(char ch, bool keyUp) => new()

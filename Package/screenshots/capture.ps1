@@ -262,23 +262,6 @@ $codes = -join ($typed.ToCharArray() | ForEach-Object { 'U+{0:X4} ' -f [int]$_ }
 Write-Host "::notice::Notepad received ($($typed.Length) chars): $typed"
 Write-Host "::notice::Code points: $codes"
 
-# Dump the app's own input trace. A packaged app redirects LocalAppData to its
-# own LocalCache/LocalState, so search the whole package folder for it.
-Write-Host "::group::nailangs-trace.log"
-$pkgRoot = "$env:LOCALAPPDATA\Packages\$($pkg.PackageFamilyName)"
-$traceFile = Get-ChildItem -Path $pkgRoot -Recurse -Filter 'nailangs-trace.log' -ErrorAction SilentlyContinue |
-    Select-Object -First 1
-if ($traceFile) {
-    Write-Host "trace: $($traceFile.FullName)"
-    Get-Content $traceFile.FullName | ForEach-Object { Write-Host $_ }
-} else {
-    Write-Host "no nailangs-trace.log under $pkgRoot"
-    Get-ChildItem -Path $pkgRoot -Recurse -ErrorAction SilentlyContinue |
-        Where-Object { -not $_.PSIsContainer } | Select-Object -First 40 |
-        ForEach-Object { Write-Host "  file: $($_.FullName)" }
-}
-Write-Host "::endgroup::"
-
 # ẹ ọ ụ ị ƙ — the special letters the sequence must produce (built by code point
 # so this file stays plain ASCII).
 $expect = @([char]0x1EB9, [char]0x1ECD, [char]0x1EE5, [char]0x1ECB, [char]0x0199)
