@@ -460,7 +460,12 @@ public sealed class KeyboardControl : UserControl
             if (down) ForgetLastGlyph();
             return false;
         }
-        if (down) HandleTap(key);
+        // Swallow the physical key now, but do the typing just AFTER this hook
+        // returns. SendInput called from inside a low-level keyboard hook is
+        // dropped by Windows — the cause of "nothing types from the keys" — so we
+        // queue it on the UI thread (the thread the hook runs on) instead. The
+        // deferred taps run in order, keeping the tone/compose state correct.
+        if (down) Dispatcher.BeginInvoke(new Action(() => HandleTap(key)));
         return true;   // swallow both down and up of the remapped key
     }
 
