@@ -436,6 +436,7 @@ public sealed class KeyboardControl : UserControl
                 _altGrHeld = down;
                 if (!down) _altGrConsumed = false;          // released: the next press counts again
                 RecomputeLayer();
+                Diag.Log($"RMENU down={down} -> altGrHeld={_altGrHeld} consumed={_altGrConsumed} layer={_layer}");
                 return false;
             case VK_CAPITAL:
                 if (down && !repeat) { _capsHardware = !_capsHardware; RecomputeLayer(); }
@@ -493,6 +494,7 @@ public sealed class KeyboardControl : UserControl
     /// focused app. Tone keys instead mark the letter already typed.
     private void HandleTap(KeyCap key)
     {
+        Diag.Log($"HandleTap base='{key.Base}' layer={_layer} dead={(key.Dead?.State ?? "-")} last='{_lastGlyph ?? "-"}'");
         // A tone/dead key (Alt Gr layer) marks what came BEFORE it: the letter is
         // chosen first, the tone second.
         if (_layer == Layer.AltGr && key.Dead is { } dk)
@@ -523,9 +525,11 @@ public sealed class KeyboardControl : UserControl
         if (_lastGlyph is not { } previous
             || composer.Compose(dead.State, composer.BaseGlyph(previous)) is not { } composed)
         {
+            Diag.Log($"ApplyTone state={dead.State} last='{_lastGlyph ?? "-"}' -> NO COMPOSE, terminator='{composer.Terminator(dead.State)}'");
             KeyInput.Type(composer.Terminator(dead.State));
             return;
         }
+        Diag.Log($"ApplyTone state={dead.State} last='{previous}' -> composed='{composed}'");
 
         KeyInput.SendKey(VK_BACK);    // ⌫ — take back the unmarked letter
         KeyInput.Type(composed);

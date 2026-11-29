@@ -66,7 +66,8 @@ public static class KeyInput
             inputs.Add(MakeChar(ch, keyUp: true));
         }
         var arr = inputs.ToArray();
-        SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
+        uint sent = SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
+        Diag.Log($"Type(\"{text}\") size={Marshal.SizeOf<INPUT>()} events={arr.Length} sent={sent} err={Marshal.GetLastWin32Error()}");
     }
 
     [DllImport("user32.dll")]
@@ -101,7 +102,8 @@ public static class KeyInput
         for (int i = held.Count - 1; i >= 0; i--) inputs.Add(MakeVk(held[i].vk, held[i].ext, keyUp: false));
 
         var arr = inputs.ToArray();
-        SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
+        uint sent = SendInput((uint)arr.Length, arr, Marshal.SizeOf<INPUT>());
+        Diag.Log($"SendKey(vk=0x{vk:X2}) held={held.Count} events={arr.Length} sent={sent} err={Marshal.GetLastWin32Error()}");
     }
 
     private static INPUT MakeChar(char ch, bool keyUp) => new()

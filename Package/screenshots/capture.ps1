@@ -262,6 +262,13 @@ $codes = -join ($typed.ToCharArray() | ForEach-Object { 'U+{0:X4} ' -f [int]$_ }
 Write-Host "::notice::Notepad received ($($typed.Length) chars): $typed"
 Write-Host "::notice::Code points: $codes"
 
+# Dump the app's own input trace (packaged build writes to its LocalState).
+$trace = "$env:LOCALAPPDATA\Packages\$($pkg.PackageFamilyName)\LocalState\nailangs-trace.log"
+Write-Host "::group::nailangs-trace.log"
+if (Test-Path $trace) { Get-Content $trace | ForEach-Object { Write-Host $_ } }
+else { Write-Host "no trace at $trace" }
+Write-Host "::endgroup::"
+
 # ẹ ọ ụ ị ƙ — the special letters the sequence must produce (built by code point
 # so this file stays plain ASCII).
 $expect = @([char]0x1EB9, [char]0x1ECD, [char]0x1EE5, [char]0x1ECB, [char]0x0199)
