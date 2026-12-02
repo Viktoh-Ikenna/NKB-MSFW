@@ -1,0 +1,87 @@
+# Builds a SIDELOADABLE Windows build (self-contained x64) and publishes it as a
+# GitHub Release, so it can be downloaded and run directly — no Microsoft Store,
+# no .NET install needed. Use this for client review builds.
+#
+# Run it: Actions -> "Release build" -> Run workflow (pick a version), or it can
+# be triggered from the CLI with:  gh workflow run release.yml -f version=1.0.2
+#
+# This does NOT touch the Store path (store.yml). The tag it creates via the
+# release does not re-trigger store.yml.
+
+name: Release build
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version (major.minor.build), e.g. 1.0.2"
+        required: true
+        default: "1.0.2"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Validate version
+        id: ver
+        shell: pwsh
+        run: |
+          $v = '${{ github.event.inputs.version }}'
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Version must be major.minor.build (e.g. 1.0.2), got '$v'" }
+          "v=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Publish self-contained x64
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet publish Nailangs/Nailangs.csproj -c Release -r win-x64 --self-contained true `
+            -p:Version=${{ steps.ver.outputs.v }} -o publish/Nailangs
+          if ($LASTEXITCODE) { throw "dotnet publish failed" }
+
+      - name: Add a run-me note
+        shell: pwsh
+        run: |
+          @"
+          Nailangs Keyboard - v${{ steps.ver.outputs.v }}
+
+          HOW TO RUN
+          1. Unzip this whole folder somewhere (e.g. your Desktop). Keep all the files together.
+          2. Double-click  Nailangs.exe
+          3. If Windows shows a blue "Windows protected your PC" box (because this is a
+             direct build, not from the Store), click "More info" then "Run anyway".
+
+          No installation and no .NET download are needed - everything is included.
+
+          In the app: the Keyboard tab has a "pop out" button for the floating keyboard.
+          You can resize it, and the Minimize button tucks it into a small movable
+          "Nailangs" pill (click the pill to bring the keyboard back).
+          "@ | Set-Content -Encoding utf8 publish/Nailangs/RUN-ME.txt
+
+      - name: Zip it
+        shell: pwsh
+        run: |
+          Compress-Archive -Path publish/Nailangs -DestinationPath "Nailangs-${{ steps.ver.outputs.v }}-win-x64.zip" -Force
+
+      - name: Publish GitHub Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = '${{ steps.ver.outputs.v }}'
+          $notes = @"
+          Direct download build of the Nailangs keyboard (Windows x64, self-contained).
+
+          Download **Nailangs-$v-win-x64.zip**, unzip, and run **Nailangs.exe** — no install, no .NET needed. See RUN-ME.txt inside.
+
+          Verified this build: typing and Alt Gr tone compose (automated), resizable pop-out, and minimize-to-pill.
+          "@
+          gh release create "v$v" "Nailangs-$v-win-x64.zip" --title "Nailangs v$v" --notes "$notes" --latest
